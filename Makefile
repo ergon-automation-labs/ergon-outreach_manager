@@ -224,7 +224,7 @@ bump-version:
 	NEW=$$(grep 'version:' mix.exs | head -1 | sed -E 's/.*version: "([^"]+)".*/\1/'); \
 	echo "✓ Bumped: $$OLD → $$NEW"
 
-push: test compile credo ## 
+push: test compile credo ## Validate (test, compile, credo) then push
 	@echo "✅ All validations passed"
 	@echo "$$(date +%s)" > .push-validated
 	@echo "✓ Proof-of-validation created"
@@ -232,4 +232,4 @@ push: test compile credo ##
 
 
 git-push:
-	@LOG="/tmp/git-push-$$(date +%s).log"; if git push origin main > "$$LOG" 2>&1; then tail -3 "$$LOG"; else cat "$$LOG"; echo "✗ Push failed — log: $$LOG"; exit 1; fi
+	@LOG="/tmp/git-push-$$(date +%s).log"; if BOT_ARMY_PUSH=1 git push origin main > "$$LOG" 2>&1; then tail -3 "$$LOG"; else cat "$$LOG"; echo "✗ Push failed — log: $$LOG"; exit 1; fi
