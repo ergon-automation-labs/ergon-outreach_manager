@@ -6,7 +6,6 @@ PORTABLE_MK := $(SCRIPTS_DIRECTORY)/portable.mk
 ifneq ($(wildcard $(PORTABLE_MK)),)
 include $(PORTABLE_MK)
 else ifeq ($(strip $(MIX)),)
-HELP_TITLE := Outreach Manager Bot
 $(error mix: no portable resolver at $(PORTABLE_MK) and no MIX set — run `make install-helpers` in the elixir_bots monorepo, or pass MIX=/path/to/mix)
 else
 $(warning no portable resolver at $(PORTABLE_MK) — using MIX=$(MIX) as-is; run `make install-helpers` for portable resolution)
@@ -17,6 +16,7 @@ endif
 
 # `make help` is rendered from the ## descriptions on the rules below, by the
 # same fragment every bot uses. Nothing here is a second list of targets.
+HELP_TITLE := Outreach Manager Bot
 BOT_ARMY_HELP_MK := $(firstword $(wildcard \
   $(abspath $(CURDIR)/../bot_army_infra/make/help.mk) \
   $(abspath $(CURDIR)/../bots/bot_army_infra/make/help.mk)))
@@ -231,5 +231,24 @@ push: test compile credo ## Validate (test, compile, credo) then push
 	@$(MAKE) git-push
 
 
-git-push:
-	@LOG="/tmp/git-push-$$(date +%s).log"; if BOT_ARMY_PUSH=1 git push origin main > "$$LOG" 2>&1; then tail -3 "$$LOG"; else cat "$$LOG"; echo "✗ Push failed — log: $$LOG"; exit 1; fi
+# Origin is the private git server; a `github` remote is kept so release
+# publishing (gh) and the Jenkins poll still see every commit. The mirror is never
+# fatal — the push that matters has already landed.
+git-push: ## Push to origin, then mirror to the github remote if there is one
+	@LOG="/tmp/git-push-$$(date +%s).log"; \
+	if BOT_ARMY_PUSH=1 git push origin main > "$$LOG" 2>&1; then \
+		tail -3 "$$LOG"; \
+		if git remote get-url github >/dev/null 2>&1; then \
+			BRANCH=$$(git rev-parse --abbrev-ref HEAD); \
+			SHA=$$(git rev-parse HEAD); \
+			if git ls-remote --exit-code --heads github "$$BRANCH" 2>/dev/null | grep -q "$$SHA"; then \
+				echo "✓ github already has $$BRANCH at $$SHA"; \
+			elif BOT_ARMY_PUSH=1 git push github "HEAD:$$BRANCH" >> "$$LOG" 2>&1; then \
+				echo "✓ mirrored $$BRANCH to github"; \
+			else \
+				echo "⚠️  github mirror failed (origin has the work) — see $$LOG"; \
+			fi; \
+		fi; \
+	else \
+		cat "$$LOG"; echo "✗ Push failed — log: $$LOG"; exit 1; \
+	fi
